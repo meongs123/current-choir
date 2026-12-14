@@ -379,10 +379,11 @@ function stageShot(n) {
     S.popups = [{ x: 372, y: yOfDepth(26.5) - 66, text: 'Greedy Snapper +42c uncommon', color: '#8fd0a8', life: 2 }];
     S.prompt = 'rising 24.0m · stringer 4/5 · SPACE pulse herds · X release small = predator bait';
     S.controls = 'A/D sweep · SPACE pulse · X release';
+    // ONE dominant hook label; kelp band + stringer already read off the
+    // ruler/panel, so no competing callouts. Chevrons on the ring (render)
+    // show the inward pull.
     S.callouts = [
-      { x: 92, y: 252, text: 'PULSE HERDS 20 FISH →', tx: 368, ty: yOfDepth(20.5) },
-      { x: 596, y: 300, text: 'KELP GATE 18-30m · hook 24m', tx: 520, ty: yOfDepth(24) - 14 },
-      { x: 706, y: 104, text: 'STRINGER 4/5 slots', tx: 990, ty: 132 },
+      { x: 92, y: 240, text: 'PULSE HERDS 20 FISH →', tx: 392, ty: yOfDepth(20.5), big: true },
     ];
   } else if (n === 2) { // FIGHT: predator on the line, tension readable
     g.time = 'dusk'; g.weather = 'calm'; g.bait = 'live';
@@ -402,10 +403,7 @@ function stageShot(n) {
     S.popups = [{ x: 648, y: yOfDepth(27) - 80, text: 'Barracuda Pike +170c epic', color: '#c99ae8', life: 2 }];
     S.prompt = 'HOLD SPACE reel in SAFE · release + brace opposite on SURGE telegraph';
     S.controls = 'hold SPACE · A/D brace';
-    S.callouts = [
-      { x: 92, y: 252, text: 'pulse herds the school', tx: 420, ty: yOfDepth(14) },
-      { x: 612, y: 250, text: 'SURGE → release + brace ←', tx: 648, ty: yOfDepth(27) - 26 },
-    ];
+    S.callouts = []; // SURGE lives once, in the tension bar; no pulse label here
   } else if (n === 3) { // TALLY decision + aquarium
     g.time = 'dusk'; g.weather = 'rain'; g.bait = 'glow';
     S.phase = 'tally';

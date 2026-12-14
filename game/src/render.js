@@ -42,7 +42,8 @@ const SPECIES_SPRITE = {
   snapper: ['snapper', ''], grouper: ['snapper', 'hue-rotate(78deg) brightness(0.72) saturate(0.8)'],
   goby: ['catfish', 'sepia(0.65) brightness(0.95)'], catfish: ['catfish', ''],
   eel: ['catfish', 'hue-rotate(56deg) brightness(0.78)'],
-  koi: ['koi', ''], pike: ['pike', ''], levi: ['levi', ''],
+  koi: ['koi', 'hue-rotate(72deg) saturate(0.52) brightness(0.92)'], // goldfish orange -> olive river carp
+  pike: ['pike', ''], levi: ['levi', ''],
 };
 function spriteReady(img) { return img && img.complete && img.naturalWidth > 0; }
 
@@ -63,6 +64,11 @@ export function drawFish(ctx, f, t, scaleMul = 1) {
   ctx.scale(f.dir, 1);
   ctx.rotate(Math.max(-0.32, Math.min(0.32, f.vy * 0.004)) + wag * 0.6);
   ctx.scale(1 + wag * 0.35, 1);
+  if (f.sp.id === 'grouper' || f.sp.id === 'drum') { // dark rim: bass + purple drum read as one cast
+    ctx.filter = 'brightness(0.08) saturate(0.3)';
+    for (const [ox, oy] of [[-2.4, 0], [2.4, 0], [0, -2.4], [0, 2.4], [-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]])
+      ctx.drawImage(img, -W / 2 + ox, -H / 2 + oy, W, H);
+  }
   if (filter) ctx.filter = filter;
   ctx.drawImage(img, -W / 2, -H / 2, W, H);
   ctx.filter = 'none';
@@ -355,6 +361,11 @@ function drawBoat(ctx, S, t) {
   shg.addColorStop(0, 'rgba(3,22,28,0.42)'); shg.addColorStop(1, 'rgba(3,22,28,0)');
   ctx.fillStyle = shg;
   ctx.beginPath(); ctx.ellipse(x, WORLD.surfaceY + 16, 190, 24, 0, 0, 6.29); ctx.fill();
+  // tight contact shadow right at the waterline: the hull sits IN the water
+  const csh = ctx.createRadialGradient(x, WORLD.surfaceY + 9, 6, x, WORLD.surfaceY + 9, 150);
+  csh.addColorStop(0, 'rgba(2,16,22,0.62)'); csh.addColorStop(0.75, 'rgba(2,16,22,0.34)'); csh.addColorStop(1, 'rgba(2,16,22,0)');
+  ctx.fillStyle = csh;
+  ctx.beginPath(); ctx.ellipse(x, WORLD.surfaceY + 9, 152, 15, 0, 0, 6.29); ctx.fill();
   ctx.fillStyle = 'rgba(90,58,36,0.17)';
   ctx.beginPath();
   ctx.moveTo(x - 128, WORLD.surfaceY + 8); ctx.lineTo(x + 132, WORLD.surfaceY + 8);
@@ -373,9 +384,12 @@ function drawBoat(ctx, S, t) {
   hull.addColorStop(0, '#8a5f3a'); hull.addColorStop(0.5, '#6b4a30'); hull.addColorStop(1, '#4c3420');
   ctx.fillStyle = hull;
   ctx.beginPath();
-  ctx.moveTo(x - 132, y); ctx.lineTo(x + 136, y); ctx.lineTo(x + 98, y + 34); ctx.lineTo(x - 94, y + 34);
+  ctx.moveTo(x - 140, y - 4); ctx.lineTo(x + 144, y - 4);
+  ctx.quadraticCurveTo(x + 128, y + 26, x + 84, y + 38);
+  ctx.quadraticCurveTo(x, y + 47, x - 84, y + 38);
+  ctx.quadraticCurveTo(x - 128, y + 26, x - 140, y - 4);
   ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#9a6c42'; ctx.fillRect(x - 138, y - 9, 282, 11);
+  ctx.fillStyle = '#9a6c42'; ctx.fillRect(x - 146, y - 10, 298, 11);
   // crate, bucket (left deck)
   ctx.fillStyle = '#7a5a38'; ctx.fillRect(x - 112, y - 40, 44, 32);
   ctx.strokeStyle = 'rgba(40,24,14,0.7)'; ctx.lineWidth = 2; ctx.strokeRect(x - 112, y - 40, 44, 32);
@@ -401,7 +415,9 @@ function drawBoat(ctx, S, t) {
   let rodTip, hand;
   if (spriteReady(img)) {
     const fh = 134, fw = fh * (img.naturalWidth / img.naturalHeight);
-    const fx = x - 24, fy = y + 6 - fh + Math.sin(t * 1.6 + 0.4) * 1.6;
+    const fx = x - 24, fy = y + 11 - fh + Math.sin(t * 1.6 + 0.4) * 1.6;
+    ctx.fillStyle = 'rgba(24,14,8,0.45)'; // contact shadow under the boots
+    ctx.beginPath(); ctx.ellipse(fx + fw * 0.46, y + 3, fw * 0.34, 7, 0, 0, 6.29); ctx.fill();
     ctx.drawImage(img, fx, fy, fw, fh);
     rodTip = { x: fx + fw * 0.985, y: fy + fh * 0.025 };
     hand = { x: fx + fw * 0.62, y: fy + fh * 0.62 };
@@ -411,14 +427,24 @@ function drawBoat(ctx, S, t) {
   // hull front overlay: planks, patch, rim — covers the fisher's boots
   ctx.fillStyle = hull;
   ctx.beginPath();
-  ctx.moveTo(x - 132, y + 2); ctx.lineTo(x + 136, y + 2); ctx.lineTo(x + 98, y + 34); ctx.lineTo(x - 94, y + 34);
+  ctx.moveTo(x - 140, y - 2); ctx.lineTo(x + 144, y - 2);
+  ctx.quadraticCurveTo(x + 128, y + 26, x + 84, y + 38);
+  ctx.quadraticCurveTo(x, y + 47, x - 84, y + 38);
+  ctx.quadraticCurveTo(x - 128, y + 26, x - 140, y - 2);
   ctx.closePath(); ctx.fill();
   ctx.strokeStyle = 'rgba(40,24,14,0.55)'; ctx.lineWidth = 2;
-  for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(x - 126 + i * 9, y + 2 + i * 8.5); ctx.lineTo(x + 128 - i * 10, y + 2 + i * 8.5); ctx.stroke(); }
+  for (let i = 1; i < 4; i++) { // planks bow with the hull
+    ctx.beginPath(); ctx.moveTo(x - 134 + i * 10, y + i * 9);
+    ctx.quadraticCurveTo(x, y + 12 + i * 10, x + 136 - i * 11, y + i * 9); ctx.stroke();
+  }
   ctx.fillStyle = '#4c6b5a'; ctx.fillRect(x - 74, y + 8, 38, 19); // patch
   ctx.strokeStyle = 'rgba(30,40,34,0.7)'; ctx.strokeRect(x - 74, y + 8, 38, 19);
-  ctx.fillStyle = '#a8764a'; ctx.fillRect(x - 138, y - 4, 282, 8); // rim
-  ctx.fillStyle = 'rgba(255,226,170,0.5)'; ctx.fillRect(x - 138, y - 4, 282, 2.4);
+  ctx.fillStyle = 'rgba(16,44,48,0.55)'; // wet waterline band where hull meets river
+  ctx.beginPath(); ctx.moveTo(x - 118, y + 27);
+  ctx.quadraticCurveTo(x, y + 45, x + 120, y + 27);
+  ctx.quadraticCurveTo(x, y + 38, x - 118, y + 27); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#a8764a'; ctx.fillRect(x - 146, y - 5, 298, 8); // rim
+  ctx.fillStyle = 'rgba(255,226,170,0.5)'; ctx.fillRect(x - 146, y - 5, 298, 2.4);
   return { rodTip, hand };
 }
 
@@ -529,7 +555,7 @@ export function drawScene(ctx, S, t) {
   const boat = drawBoat(ctx, S, t);
   // fish sorted big-behind-small, predators last
   const sorted = [...S.fish].filter((f) => !f.caught).sort((a, b) => b.sp.size - a.sp.size);
-  for (const f of sorted) drawFish(ctx, f, t);
+  for (const f of sorted) drawFish(ctx, f, t, S.fight && f === S.fight.fish ? 1.38 : 1); // hooked predator looms
   if (S.released) drawFish(ctx, S.released, t);
   // line + hook + bait
   const hook = S.hook;
@@ -548,6 +574,17 @@ export function drawScene(ctx, S, t) {
       ctx.beginPath(); ctx.arc(hook.x, hook.y, p.r, 0, 6.29); ctx.stroke();
       ctx.strokeStyle = `rgba(255,230,170,${0.75 - 0.35 * (p.r / p.max)})`; ctx.lineWidth = 2.4;
       ctx.beginPath(); ctx.arc(hook.x, hook.y, p.r * 0.78, 0, 6.29); ctx.stroke();
+      // chevrons on the ring point INWARD: the school is pulled to the bait
+      ctx.strokeStyle = 'rgba(255,215,106,0.95)'; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * 6.283 + t * 0.35, cx = hook.x + Math.cos(a) * p.r, cy = hook.y + Math.sin(a) * p.r;
+        const ix = -Math.cos(a), iy = -Math.sin(a), px = -iy, py = ix; // inward + perpendicular
+        ctx.beginPath();
+        ctx.moveTo(cx - ix * 4 + px * 10, cy - iy * 4 + py * 10);
+        ctx.lineTo(cx + ix * 13, cy + iy * 13);
+        ctx.lineTo(cx - ix * 4 - px * 10, cy - iy * 4 - py * 10);
+        ctx.stroke();
+      }
     }
     // bait glow + hook
     const bg = ctx.createRadialGradient(hook.x, hook.y, 2, hook.x, hook.y, 30);
@@ -577,22 +614,23 @@ export function drawScene(ctx, S, t) {
   }
   // fight tension bar
   if (S.fight) {
-    const ft = S.fight, bx = 190, bw = 560, by = 636;
-    ctx.fillStyle = 'rgba(6,28,34,0.9)'; rr(ctx, bx - 14, by - 42, bw + 28, 88, 12); ctx.fill();
-    text(ctx, `FIGHT ${ft.sp.name} · landed ${(ft.progress / ft.need * 100).toFixed(0)}%`, bx, by - 24, 15, '#eaf6ee');
-    if (ft.state === 'telegraph') text(ctx, ft.surgeDir > 0 ? 'SURGE →  release + brace ←' : '← SURGE  release + brace →', bx + bw, by - 24, 15, '#ffb59a', 'right');
-    if (ft.state === 'surge') text(ctx, 'SURGING!', bx + bw, by - 24, 16, '#ff8a6a', 'right');
-    ctx.fillStyle = '#2a6b5e'; rr(ctx, bx, by, bw * 0.25, 20, 6); ctx.fill();
-    ctx.fillStyle = '#c9a84e'; ctx.fillRect(bx + bw * 0.25, by, bw * 0.45, 20);
-    ctx.fillStyle = '#b44a38'; rr(ctx, bx + bw * 0.7, by, bw * 0.3, 20, 6); ctx.fill();
-    text(ctx, 'SLACK', bx + bw * 0.12, by + 10, 11, '#eaf6ee', 'center');
-    text(ctx, 'SAFE', bx + bw * 0.47, by + 10, 11, '#2a2410', 'center');
-    text(ctx, 'DANGER', bx + bw * 0.85, by + 10, 11, '#ffe9d8', 'center');
+    const ft = S.fight, bx = 150, bw = 648, by = 630;
+    ctx.fillStyle = 'rgba(6,28,34,0.92)'; rr(ctx, bx - 16, by - 50, bw + 32, 104, 14); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,215,106,0.5)'; ctx.lineWidth = 2; rr(ctx, bx - 16, by - 50, bw + 32, 104, 14); ctx.stroke();
+    text(ctx, `FIGHT ${ft.sp.name} · landed ${(ft.progress / ft.need * 100).toFixed(0)}%`, bx, by - 30, 19, '#eaf6ee');
+    if (ft.state === 'telegraph') text(ctx, ft.surgeDir > 0 ? 'SURGE →  release + brace ←' : '← SURGE  release + brace →', bx + bw, by - 30, 19, '#ffb59a', 'right');
+    if (ft.state === 'surge') text(ctx, 'SURGING!', bx + bw, by - 30, 20, '#ff8a6a', 'right');
+    ctx.fillStyle = '#2a6b5e'; rr(ctx, bx, by, bw * 0.25, 30, 7); ctx.fill();
+    ctx.fillStyle = '#c9a84e'; ctx.fillRect(bx + bw * 0.25, by, bw * 0.45, 30);
+    ctx.fillStyle = '#b44a38'; rr(ctx, bx + bw * 0.7, by, bw * 0.3, 30, 7); ctx.fill();
+    text(ctx, 'SLACK', bx + bw * 0.12, by + 15, 14, '#eaf6ee', 'center');
+    text(ctx, 'SAFE', bx + bw * 0.47, by + 15, 14, '#2a2410', 'center');
+    text(ctx, 'DANGER', bx + bw * 0.85, by + 15, 14, '#ffe9d8', 'center');
     const tx = bx + bw * Math.min(1, ft.tension / 100);
     ctx.fillStyle = '#fff'; ctx.beginPath();
-    ctx.moveTo(tx, by - 8); ctx.lineTo(tx - 8, by - 20); ctx.lineTo(tx + 8, by - 20); ctx.closePath(); ctx.fill();
-    ctx.fillRect(tx - 2, by - 4, 4, 28);
-    text(ctx, `tension ${ft.tension.toFixed(0)}%`, bx + bw / 2, by + 34, 13.5, ft.tension > 70 ? '#ff9a7a' : '#bfe6d8', 'center');
+    ctx.moveTo(tx, by - 9); ctx.lineTo(tx - 10, by - 24); ctx.lineTo(tx + 10, by - 24); ctx.closePath(); ctx.fill();
+    ctx.fillRect(tx - 2.5, by - 5, 5, 40);
+    text(ctx, `tension ${ft.tension.toFixed(0)}%`, bx + bw / 2, by + 44, 16, ft.tension > 70 ? '#ff9a7a' : '#bfe6d8', 'center');
   }
   // popups: instant value / rarity at contact
   for (const p of S.popups) {
@@ -625,15 +663,16 @@ export function drawScene(ctx, S, t) {
   if (S.phase === 'dayend') drawDayEnd(ctx, S);
   // callout labels (demo frames): short, sim-true, off the fish
   for (const c of S.callouts || []) {
-    ctx.font = '800 17px system-ui, sans-serif';
-    const w = ctx.measureText(c.text).width + 26;
-    ctx.fillStyle = 'rgba(2,14,20,0.45)'; rr(ctx, c.x + 3, c.y + 4, w, 37, 10); ctx.fill();
-    ctx.fillStyle = 'rgba(8,34,40,0.95)'; rr(ctx, c.x, c.y, w, 37, 10); ctx.fill();
-    ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = 2.2; rr(ctx, c.x, c.y, w, 37, 10); ctx.stroke();
-    text(ctx, c.text, c.x + 13, c.y + 19, 17, '#ffe9b8', 'left', 800);
+    const fs = c.big ? 25 : 17, hh = c.big ? 52 : 37, pad = c.big ? 18 : 13;
+    ctx.font = `800 ${fs}px system-ui, sans-serif`;
+    const w = ctx.measureText(c.text).width + pad * 2;
+    ctx.fillStyle = 'rgba(2,14,20,0.45)'; rr(ctx, c.x + 3, c.y + 4, w, hh, 10); ctx.fill();
+    ctx.fillStyle = 'rgba(8,34,40,0.95)'; rr(ctx, c.x, c.y, w, hh, 10); ctx.fill();
+    ctx.strokeStyle = '#ffd76a'; ctx.lineWidth = c.big ? 3.2 : 2.2; rr(ctx, c.x, c.y, w, hh, 10); ctx.stroke();
+    text(ctx, c.text, c.x + pad, c.y + hh / 2 + 1, fs, '#ffe9b8', 'left', 800);
     if (c.tx !== undefined) {
-      ctx.strokeStyle = 'rgba(255,215,106,0.9)'; ctx.lineWidth = 2.4;
-      ctx.beginPath(); ctx.moveTo(c.x + w / 2, c.y + 37); ctx.lineTo(c.tx, c.ty); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,215,106,0.9)'; ctx.lineWidth = c.big ? 3.2 : 2.4;
+      ctx.beginPath(); ctx.moveTo(c.x + w / 2, c.y + hh); ctx.lineTo(c.tx, c.ty); ctx.stroke();
       ctx.fillStyle = '#ffd76a'; ctx.beginPath(); ctx.arc(c.tx, c.ty, 4.4, 0, 6.29); ctx.fill();
     }
   }
