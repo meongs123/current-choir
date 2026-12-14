@@ -37,7 +37,8 @@ python3 -m http.server -d game 8080   # then http://localhost:8080
   (Mangrove Mouth, Kelp Hollow) favour different behaviours.
 - **Predators interrupt.** A released fish, live bait, or a laden
   stringer draws the Barracuda Pike (or the Choir Leviathan). Bite
-  telegraph 900ms: strike in the last 180ms for a perfect hook, 450ms
+  telegraph 1050ms after the predator circles (longest before the
+  first bite): strike in the last 220ms for a perfect hook, 520ms
   for good, early spooks it and it steals from your stringer. The fight
   is slack/safe/danger tension: hold to reel, release and brace against
   surges telegraphed 600ms ahead. Snap, slip and escape are real.
@@ -49,20 +50,25 @@ python3 -m http.server -d game 8080   # then http://localhost:8080
   brace, W/S target depth, X release smallest, 1–4 bait (1/2/3 decide
   at tally), 7/8/9 buy upgrades, H habitat, L journal + river map,
   M mute. Mouse steers, clicks pulse and press every button. The first
-  cast teaches herding; `?seed=` reproduces a river.
+  cast teaches herding at a slower sink/rise pace so the first catch
+  is earned; `?seed=` reproduces a river.
 
 ## Architecture
 
 Simulation and rendering are separate: `game/src/sim.js` is pure,
 DOM-free and deterministic (seeded RNG in `rng.js`, species/bait/
 upgrade tables in `data.js`); `render.js` only reads state and draws
-the layered river — mangrove roots, kelp, god rays, plankton, lantern
-boat, multi-part fish. `tests/bot-sim.mjs` drives the real bite grading
-and tension fight headlessly: spam lands 0.0% of predators, a rhythm
-policy 63.2%, optimal 78.0% (600 fights each); bait catch-value share
-crumb 18.7% / shrimp 23.9% / glow 27.2% / live 30.2% — no dead or
-dominant bait; first catch median 4.3s into the tutorial cast.
-Sound is procedural WebAudio; no assets, no fonts, no network.
+the layered river at 1.5x supersampling — distant mangrove shore, root
+arches, kelp, gradient god rays, caustics, bubbles, fog, vignette, a
+lantern boat with a big chibi fisher, and detailed original sprite
+cutouts per species group (`game/assets/`, generated for this game;
+canvas fish remain as the pre-load fallback). `tests/bot-sim.mjs`
+drives the real bite grading and tension fight headlessly: spam lands
+0.0% of predators, a rhythm policy 64.5%, optimal 75.7% (600 fights
+each); bait catch-value share crumb 18.7% / shrimp 23.9% / glow 27.2%
+/ live 30.2% — no dead or dominant bait; first catch median 7.4s into
+the slowed tutorial cast. Sound is procedural WebAudio; no fonts, no
+network.
 
 ---
 

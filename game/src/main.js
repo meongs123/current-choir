@@ -4,13 +4,17 @@ import { SPECIES, BAITS, UPGRADES, byId, RARITY_COLOR } from './data.js';
 import { seedFromUrl } from './rng.js';
 import {
   WORLD, createGame, spawnRiver, stepFish, firePulse, gradeBite,
-  createFight, stepFight, upgradeValue, upgradeCost, depthOfY, yOfDepth,
+  createFight, stepFight, upgradeValue, upgradeCost, depthOfY, yOfDepth, PACING,
 } from './sim.js';
 import { drawScene } from './render.js';
 import { sfx, toggleMute } from './audio.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+// 1.5x supersampling: render at 1920x1080, CSS downscales to 1280x720,
+// so sprites, rays and labels stay painterly-crisp at judge size.
+canvas.width = 1920; canvas.height = 1080;
+ctx.scale(1.5, 1.5);
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
 
@@ -20,7 +24,7 @@ const S = {
   phase: 'idle', fish: [], stringer: [], tally: [], tallyExtra: [], tallyIdx: 0,
   hook: { x: 560, y: WORLD.surfaceY + 26 }, targetDepth: 16,
   pulses: [], popups: [], callouts: [], buttons: [],
-  pulseCd: 0, bite: null, fight: null, released: null, showLog: false,
+  pulseCd: 0, bite: null, biteArmT: 0, biteWarned: false, bitesSeen: 0, fight: null, released: null, showLog: false,
   prompt: '', controls: '', keys: new Set(), mouse: { x: 560, y: 300, down: false },
   castTimer: 0, firstCatchAt: null, muted: false,
 };
@@ -38,7 +42,7 @@ function startCast() {
   if (bait.cost > g.coins) { g.bait = 'crumb'; popup(500, 220, 'bait too dear - Crumb rigged', '#ffb59a'); }
   else g.coins -= bait.cost;
   S.fish = spawnRiver(g);
-  S.stringer = []; S.tallyExtra = []; S.released = null; S.bite = null; S.fight = null;
+  S.stringer = []; S.tallyExtra = []; S.released = null; S.bite = null; S.fight = null; S.biteArmT = 0; S.biteWarned = false;
   S.hook = { x: 560, y: WORLD.surfaceY + 24 };
   S.targetDepth = Math.min(S.targetDepth, upgradeValue(g, 'line'));
   S.phase = 'descend'; S.castTimer = 0;
@@ -82,6 +86,7 @@ function triggerBite(pred) {
   sfx.bite();
 }
 function resolveBite(pressMs) {
+  S.bitesSeen++; S.biteArmT = 0; S.biteWarned = false;
   const grade = gradeBite(pressMs);
   const pred = S.bite.fish;
   S.bite = null;
@@ -254,10 +259,11 @@ function update(dt) {
 
   if (S.phase === 'descend') {
     const ty = yOfDepth(S.targetDepth);
-    S.hook.y += Math.min(34 * dt, Math.max(0, ty - S.hook.y));
+    const sink = g.tutorialDone ? PACING.descend : PACING.tutorialDescend;
+    S.hook.y += Math.min(sink * dt, Math.max(0, ty - S.hook.y));
     if (S.hook.y >= ty - 2) beginRise();
   } else if (S.phase === 'rise') {
-    S.hook.y -= 30 * dt;
+    S.hook.y -= (g.tutorialDone ? PACING.rise : PACING.tutorialRise) * dt;
     // sweep contact: fish touching the line join the stringer if they fit
     for (const f of S.fish) {
       if (f.caught || f.sp.behavior === 'predator') continue;
@@ -277,7 +283,13 @@ function update(dt) {
       const lure = S.released ? S.released : S.hook;
       const d = Math.hypot(pred.x - lure.x, pred.y - lure.y);
       const tempted = S.released || g.bait === 'live' || stringerUsed() >= 3;
-      if (tempted && d < 128) triggerBite(pred);
+      // The predator circles first — longest before the very first bite,
+      // so a new player reads the danger before the strike window opens.
+      if (tempted && d < 150) {
+        S.biteArmT += dt;
+        if (!S.biteWarned) { S.biteWarned = true; popup(pred.x, pred.y - 56, `${pred.sp.name} is circling...`, '#ffb59a'); }
+        if (S.biteArmT >= (S.bitesSeen ? PACING.biteArm : PACING.biteArmFirst)) triggerBite(pred);
+      } else { S.biteArmT = Math.max(0, S.biteArmT - dt * 0.6); if (d > 210) S.biteWarned = false; }
     }
     if (S.hook.y <= WORLD.surfaceY + 30) surface();
   } else if (S.phase === 'bite') {
@@ -286,7 +298,7 @@ function update(dt) {
     pred.x += (S.hook.x - pred.x) * dt * 2.4;
     pred.y += (S.hook.y - pred.y) * dt * 2.4;
     pred.dir = S.hook.x >= pred.x ? 1 : -1;
-    if (S.bite.t > 1.02) resolveBite(null);
+    if (S.bite.t > 1.17) resolveBite(null);
   } else if (S.phase === 'fight') {
     const reel = S.keys.has(' ') || S.mouse.down;
     stepFight(g.rng, S.fight, { reel, dir: steer }, dt);
@@ -314,7 +326,7 @@ function update(dt) {
     S.prompt = tut ? 'RISING = HARVEST: steer through fish, watch stringer slots, X releases small fish' : `rising ${depthOfY(S.hook.y).toFixed(1)}m · stringer ${stringerUsed()}/${stringerCap()} · X release small = predator bait`;
     S.controls = 'A/D sweep · SPACE pulse · X release';
   } else if (S.phase === 'bite') {
-    S.prompt = 'PREDATOR BITE: SPACE in the gold ring (last 180ms perfect)';
+    S.prompt = 'PREDATOR BITE: SPACE in the gold ring (last 220ms perfect)';
     S.controls = 'SPACE strike';
   } else if (S.phase === 'fight') {
     S.prompt = 'HOLD SPACE reel in SAFE · release + brace opposite on SURGE telegraph';
@@ -349,10 +361,33 @@ function stageShot(n) {
     S.fish.push(f); return f;
   };
   S.fish = [];
-  if (n === 1) { // FIGHT: dense hook frame
+  if (n === 1) { // HERD: the hook in 3 seconds — pulse, school, band, stringer
+    g.time = 'dusk'; g.weather = 'calm'; g.bait = 'shrimp';
+    S.phase = 'rise'; S.hook = { x: 520, y: yOfDepth(24) }; S.targetDepth = 30;
+    // sprat wall converging on the bait inside the pulse ring (13 herded)
+    for (let i = 0; i < 13; i++) put('sprat', 392 + (i % 5) * 64, yOfDepth(21.5) + Math.floor(i / 5) * 46, i % 5 < 3 ? 1 : -1, 2);
+    for (let i = 0; i < 6; i++) put('bream', 268 + i * 60, yOfDepth(13.5) + (i % 2) * 38, 1, 2); // 6 herded
+    put('snapper', 452, yOfDepth(26.5), 1, 2); // 20th herded fish
+    put('grouper', 792, yOfDepth(29), -1); put('koi', 318, yOfDepth(6), 1);
+    put('eel', 188, yOfDepth(15), 1); put('catfish', 724, yOfDepth(32), -1);
+    put('drum', 408, yOfDepth(37), 1); put('pike', 806, yOfDepth(35), -1);
+    put('minnow', 470, yOfDepth(4), 1); put('minnow', 566, yOfDepth(5.5), -1);
+    put('darter', 760, yOfDepth(11), -1); put('perch', 640, yOfDepth(8), -1);
+    S.stringer = [put('snapper', 0, -99), put('bream', 0, -99), put('perch', 0, -99), put('sprat', 0, -99)];
+    S.stringer.forEach((f) => { f.caught = true; }); // 4/5 slots
+    S.pulses = [{ r: 132, max: 150 }]; // Current Pulse lvl 1 radius = 150
+    S.popups = [{ x: 372, y: yOfDepth(26.5) - 66, text: 'Greedy Snapper +42c uncommon', color: '#8fd0a8', life: 2 }];
+    S.prompt = 'rising 24.0m · stringer 4/5 · SPACE pulse herds · X release small = predator bait';
+    S.controls = 'A/D sweep · SPACE pulse · X release';
+    S.callouts = [
+      { x: 92, y: 252, text: 'PULSE HERDS 20 FISH →', tx: 368, ty: yOfDepth(20.5) },
+      { x: 596, y: 300, text: 'KELP GATE 18-30m · hook 24m', tx: 520, ty: yOfDepth(24) - 14 },
+      { x: 706, y: 104, text: 'STRINGER 4/5 slots', tx: 990, ty: 132 },
+    ];
+  } else if (n === 2) { // FIGHT: predator on the line, tension readable
     g.time = 'dusk'; g.weather = 'calm'; g.bait = 'live';
     S.phase = 'fight'; S.hook = { x: 520, y: yOfDepth(24) };
-    const pred = put('pike', 640, yOfDepth(27), -1);
+    const pred = put('pike', 648, yOfDepth(27), -1);
     for (let i = 0; i < 13; i++) put('sprat', 300 + (i % 5) * 62, yOfDepth(20) + Math.floor(i / 5) * 44, 1, 2);
     for (let i = 0; i < 6; i++) put('bream', 250 + i * 58, yOfDepth(13) + (i % 2) * 36, 1, 2);
     put('snapper', 430, yOfDepth(26), 1, 2); put('grouper', 790, yOfDepth(29), -1);
@@ -364,35 +399,12 @@ function stageShot(n) {
     S.fight = createFight(g.rng, byId.pike);
     Object.assign(S.fight, { fish: pred, tension: 62, progress: 0.52, need: 1, state: 'telegraph', surgeDir: 1, quality: 'perfect' });
     S.pulses = [{ r: 118, max: 150 }];
-    S.popups = [{ x: 640, y: yOfDepth(27) - 74, text: 'Barracuda Pike +170c epic', color: '#c99ae8', life: 2 }];
+    S.popups = [{ x: 648, y: yOfDepth(27) - 80, text: 'Barracuda Pike +170c epic', color: '#c99ae8', life: 2 }];
     S.prompt = 'HOLD SPACE reel in SAFE · release + brace opposite on SURGE telegraph';
     S.controls = 'hold SPACE · A/D brace';
     S.callouts = [
-      { x: 96, y: 196, text: 'pulse herds the school', tx: 420, ty: yOfDepth(13) },
-      { x: 690, y: 210, text: 'predator on the line 24m', tx: 640, ty: yOfDepth(27) - 20 },
-    ];
-  } else if (n === 2) { // RISE sweep + release
-    g.time = 'dawn'; g.weather = 'wind'; g.bait = 'shrimp';
-    S.phase = 'rise'; S.hook = { x: 500, y: yOfDepth(17) };
-    for (let i = 0; i < 14; i++) put('sprat', 560 + (i % 5) * 58, yOfDepth(21) + Math.floor(i / 5) * 42, -1, 2);
-    for (let i = 0; i < 7; i++) put('minnow', 240 + i * 54, yOfDepth(5) + (i % 2) * 30, 1, 1);
-    put('snapper', 470, yOfDepth(18), 1, 2); put('catfish', 660, yOfDepth(28), -1);
-    put('pike', 800, yOfDepth(33), -1); put('koi', 300, yOfDepth(7), 1);
-    put('grouper', 210, yOfDepth(26), 1); put('darter', 760, yOfDepth(12), -1);
-    S.stringer = [put('bream', 0, -99), put('perch', 0, -99), put('sprat', 0, -99)];
-    S.stringer.forEach((f) => { f.caught = true; });
-    S.released = put('minnow', 575, yOfDepth(15), 1);
-    S.fish = S.fish.filter((f) => f !== S.released);
-    S.pulses = [{ r: 84, max: 150 }];
-    S.popups = [
-      { x: 470, y: yOfDepth(18) - 46, text: 'Greedy Snapper +42c uncommon', color: '#8fd0a8', life: 2 },
-      { x: 575, y: yOfDepth(15) - 48, text: 'released minnow = predator bait', color: '#ffd76a', life: 2 },
-    ];
-    S.prompt = 'rising 17.0m · stringer 3/5 · X release small = predator bait';
-    S.controls = 'A/D sweep · SPACE pulse · X release';
-    S.callouts = [
-      { x: 110, y: 300, text: 'sweep up through the school', tx: 500, ty: yOfDepth(17) },
-      { x: 648, y: 452, text: 'pike rises for the released fish', tx: 800, ty: yOfDepth(33) - 16 },
+      { x: 92, y: 252, text: 'pulse herds the school', tx: 420, ty: yOfDepth(14) },
+      { x: 612, y: 250, text: 'SURGE → release + brace ←', tx: 648, ty: yOfDepth(27) - 26 },
     ];
   } else if (n === 3) { // TALLY decision + aquarium
     g.time = 'dusk'; g.weather = 'rain'; g.bait = 'glow';

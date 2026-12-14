@@ -7,7 +7,7 @@ import { makeRng } from '../game/src/rng.js';
 import { byId } from '../game/src/data.js';
 import {
   createGame, spawnRiver, stepFish, firePulse, gradeBite,
-  createFight, stepFight, baitShares, yOfDepth,
+  createFight, stepFight, baitShares, yOfDepth, PACING, BITE,
 } from '../game/src/sim.js';
 
 const N = Number(process.argv[2] || 600);
@@ -17,11 +17,11 @@ const DT = 1 / 60;
 function runFight(policy, seed) {
   const rng = makeRng(seed);
   const sp = rng.chance(0.22) ? byId.levi : byId.pike;
-  // bite: press time measured from telegraph start (strike at 900ms)
+  // bite: press time measured from telegraph start (strike at BITE.telegraphMs)
   let press;
   if (policy === 'spam') press = rng.range(60, 620);            // mashes early
-  else if (policy === 'rhythm') press = 900 - Math.abs(rng.range(-40, 330));
-  else press = 900 - Math.abs(rng.range(-15, 190));             // optimal, not omniscient
+  else if (policy === 'rhythm') press = BITE.telegraphMs - Math.abs(rng.range(-40, 380));
+  else press = BITE.telegraphMs - Math.abs(rng.range(-15, 260)); // optimal, not omniscient
   const grade = gradeBite(press);
   if (grade !== 'perfect' && grade !== 'good') return { landed: false, grade };
   const ft = createFight(rng, sp);
@@ -72,12 +72,12 @@ function firstCatchSeconds(seed) {
   let t = 0, caught = 0;
   // descend to 14m pulsing every 1.15s, steering toward nearest school
   while (hook.y < yOfDepth(14) && t < 30) {
-    hook.y += 34 * DT; t += DT;
+    hook.y += PACING.tutorialDescend * DT; t += DT;
     if (Math.floor(t / 1.15) !== Math.floor((t - DT) / 1.15)) firePulse(g, fish, hook);
     stepFish(g, fish, hook, DT, null);
   }
   while (hook.y > yOfDepth(1) && t < 60) {
-    hook.y -= 30 * DT; t += DT;
+    hook.y -= PACING.tutorialRise * DT; t += DT;
     if (Math.floor(t / 1.15) !== Math.floor((t - DT) / 1.15)) firePulse(g, fish, hook);
     // steer toward nearest uncaught small fish (rhythm player)
     let best = null, bd = 1e9;
@@ -100,7 +100,7 @@ function firstCatchSeconds(seed) {
 const fc = [];
 for (let i = 0; i < 60; i++) fc.push(firstCatchSeconds(4200 + i * 31));
 fc.sort((a, b) => a - b);
-console.log(`first catch: median ${fc[30].toFixed(1)}s  p90 ${fc[54].toFixed(1)}s  (gate: first <=90s, bite median <=20s of active herding)`);
+console.log(`first catch: median ${fc[30].toFixed(1)}s  p90 ${fc[54].toFixed(1)}s  (gate: slowed tutorial, 6s <= median <= 90s)`);
 
 const gates = [
   ['spam < 15%', results.spam < 0.15],
@@ -108,7 +108,7 @@ const gates = [
   ['optimal < 90% and > rhythm', results.optimal < 0.90 && results.optimal > results.rhythm],
   ['no bait > 60%', Math.max(...Object.values(shares)) <= 0.60],
   ['no bait dead (<5% share)', Math.min(...Object.values(shares)) >= 0.05],
-  ['first catch median <= 90s', fc[30] <= 90],
+  ['first catch median 6-90s (slowed tutorial)', fc[30] >= 6 && fc[30] <= 90],
 ];
 let all = true;
 for (const [name, ok] of gates) { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`); all &&= ok; }

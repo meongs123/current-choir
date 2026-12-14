@@ -3,7 +3,11 @@
 import { makeRng } from './rng.js';
 import { BANDS, SPECIES, byId, UPGRADES } from './data.js';
 
-export const WORLD = { w: 1280, h: 720, surfaceY: 148, bottomY: 692, left: 76, right: 928 };
+export const WORLD = { w: 1280, h: 720, surfaceY: 196, bottomY: 692, left: 76, right: 928 };
+// Pacing (px/s hook travel). The tutorial cast sinks and rises slower so
+// the first catch is earned by herding, not instant; a predator also
+// circles longer before its first bite than before later bites.
+export const PACING = { descend: 30, rise: 27, tutorialDescend: 18, tutorialRise: 19, biteArmFirst: 1.6, biteArm: 0.7 };
 export const depthOfY = (y) => Math.max(0, Math.min(45, ((y - WORLD.surfaceY) / (WORLD.bottomY - WORLD.surfaceY)) * 45));
 export const yOfDepth = (m) => WORLD.surfaceY + (m / 45) * (WORLD.bottomY - WORLD.surfaceY);
 export const bandAt = (m) => BANDS.find((b) => m >= b.top && m < b.bottom) || BANDS[3];
@@ -154,9 +158,9 @@ function nearestSmall(fish, pred) {
   return best;
 }
 
-// Bite window: 900ms telegraph, strike at the end. Press in the last
-// 180ms = perfect, last 450ms = good, earlier spooks it, never = stolen.
-export const BITE = { telegraphMs: 900, perfectMs: 180, goodMs: 450 };
+// Bite window: 1050ms telegraph, strike at the end. Press in the last
+// 220ms = perfect, last 520ms = good, earlier spooks it, never = stolen.
+export const BITE = { telegraphMs: 1050, perfectMs: 220, goodMs: 520 };
 export function gradeBite(pressAtMs) {
   if (pressAtMs === null || pressAtMs > BITE.telegraphMs + 120) return 'miss';
   const remain = BITE.telegraphMs - pressAtMs;

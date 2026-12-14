@@ -8,7 +8,7 @@
 // interrupting the sweep becomes a telegraphed bite window and a tension fight (slack / safe /
 // danger, reel and release in rhythm). At the surface every catch is a decision —
 // sell / keep / release — with a visible aquarium, journal, and an always-visible upgrade rack
-// (current strength, line depth, stringer size). Original layered canvas art, procedural audio,
+// (current strength, line depth, stringer size). Original layered canvas art with generated sprite cutouts (game/assets/), procedural audio,
 // seeded deterministic simulation separate from the renderer, keyboard and mouse.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
